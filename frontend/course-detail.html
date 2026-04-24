@@ -11,6 +11,31 @@
 <nav class="navbar" id="main-navbar"></nav>
 <div id="toast-container"></div>
 
+<div class="modal-overlay" id="performance-modal">
+    <div class="modal" style="max-width: 860px;">
+        <h3 class="modal-title" id="performance-title">Student Performance</h3>
+        <p class="modal-body" id="performance-summary">Generating predictions...</p>
+        <div class="table-wrapper" style="max-height: 420px; overflow:auto;">
+            <table class="content-table">
+                <thead>
+                    <tr>
+                        <th>Student</th>
+                        <th>Prediction</th>
+                        <th>Confidence</th>
+                        <th>Attendance</th>
+                        <th>Exam Avg.</th>
+                        <th>Open Signals</th>
+                    </tr>
+                </thead>
+                <tbody id="performance-table-body"></tbody>
+            </table>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closePerformanceModal()">Close</button>
+        </div>
+    </div>
+</div>
+
 <main class="container page-content">
 
     <!-- Breadcrumb -->
@@ -349,8 +374,12 @@
         const container = document.getElementById('action-buttons');
         let html = '';
         if (userRole === 'ADMIN' || userRole === 'INSTRUCTOR') {
+            const canViewPerformance = userRole === 'ADMIN' || (userRole === 'INSTRUCTOR' && (c.instructors || []).some(i => i.id === userId));
             html += `<a href="course-form.html?id=${c.id}" class="btn btn-secondary">✏️ Edit Course</a>`;
             html += `<a href="course-content.html?id=${c.id}" class="btn btn-outline">📁 Manage Content</a>`;
+            if (canViewPerformance) {
+                html += `<button onclick="openPerformanceModal(${c.id})" class="btn btn-outline">Performance</button>`;
+            }
             if (userRole === 'ADMIN') {
                 html += `<a href="course-enrollments.html?id=${c.id}" class="btn btn-outline">👤 Enrollments</a>`;
             }
@@ -367,6 +396,67 @@
             }
         }
         container.innerHTML = html;
+    }
+
+    async function openPerformanceModal(courseId) {
+        const modal = document.getElementById('performance-modal');
+        const title = document.getElementById('performance-title');
+        const summary = document.getElementById('performance-summary');
+        const body = document.getElementById('performance-table-body');
+        const courseTitle = document.getElementById('course-title').textContent || 'Course';
+
+        title.textContent = `Performance: ${courseTitle}`;
+        summary.textContent = 'Loading student performance predictions...';
+        body.innerHTML = `<tr><td colspan="6" class="loading">Loading predictions...</td></tr>`;
+        modal.classList.add('open');
+
+        try {
+            const res = await apiCall(`/performance/courses/${courseId}/predictions`);
+            const data = res.data || res;
+            const predictions = data.predictions || [];
+            summary.textContent = `${predictions.length} student${predictions.length === 1 ? '' : 's'} evaluated for ${data.courseCode || courseTitle}.`;
+
+            if (!predictions.length) {
+                body.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--gray-500);padding:24px;">No enrolled students found for this course.</td></tr>`;
+                return;
+            }
+
+            body.innerHTML = predictions.map(p => `
+                <tr>
+                    <td>
+                        <div style="font-weight:600;color:var(--gray-900);">${escHtml(p.studentName)}</div>
+                        <div style="font-size:12px;color:var(--gray-500);">${escHtml(p.studentEmail)}</div>
+                    </td>
+                    <td>${getPerformanceBadge(p.performanceCategory)}</td>
+                    <td>${p.confidence != null ? Math.round(Number(p.confidence) * 100) + '%' : 'N/A'}</td>
+                    <td>${formatPercent(p.attendancePercentage)}</td>
+                    <td>${formatPercent(p.averageExamPercentage)}</td>
+                    <td style="font-size:12px;color:var(--gray-600);">${p.supportTicketCount || 0} tickets - ${p.lastActivityDaysAgo ?? 0} days idle</td>
+                </tr>
+            `).join('');
+        } catch (err) {
+            summary.textContent = err.message || 'Prediction failed. Check that Python, dependencies, and model files are available.';
+            body.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--danger);padding:24px;">Unable to load performance predictions.</td></tr>`;
+        }
+    }
+
+    function closePerformanceModal() {
+        document.getElementById('performance-modal').classList.remove('open');
+    }
+
+    function getPerformanceBadge(category) {
+        const value = category || 'Unknown';
+        const badgeClass = {
+            Good: 'badge-active',
+            Average: 'badge-student',
+            Medium: 'badge-admin',
+            Low: 'badge-inactive'
+        }[value] || 'badge-draft';
+        return `<span class="badge ${badgeClass}">${escHtml(value)}</span>`;
+    }
+
+    function formatPercent(value) {
+        return `${Number(value || 0).toFixed(1)}%`;
     }
 
     async function loadContentTree(id) {
@@ -499,8 +589,12 @@
     }
 
     function escHtml(str) {
-        if (!str) return '';
-        return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        return String(str ?? '')
+            .replace(/&/g,'&amp;')
+            .replace(/</g,'&lt;')
+            .replace(/>/g,'&gt;')
+            .replace(/"/g,'&quot;')
+            .replace(/'/g,'&#39;');
     }
 
     // ════════════════════════════════════════════════
@@ -715,6 +809,12 @@
         };
         return map[status] || `<span class="badge">${status}</span>`;
     }
+
+    document.getElementById('performance-modal').addEventListener('click', function (event) {
+        if (event.target === this) {
+            closePerformanceModal();
+        }
+    });
 </script>
 </body>
 </html>

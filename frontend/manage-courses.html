@@ -26,31 +26,6 @@
         </div>
     </div>
 
-    <div class="modal-overlay" id="prediction-modal">
-        <div class="modal" style="max-width: 860px;">
-            <h3 class="modal-title" id="prediction-title">Student Performance Predictions</h3>
-            <p class="modal-body" id="prediction-summary">Generating predictions...</p>
-            <div class="table-wrapper" style="max-height: 420px; overflow:auto;">
-                <table class="content-table">
-                    <thead>
-                        <tr>
-                            <th>Student</th>
-                            <th>Prediction</th>
-                            <th>Confidence</th>
-                            <th>Attendance</th>
-                            <th>Exam Avg.</th>
-                            <th>Open Signals</th>
-                        </tr>
-                    </thead>
-                    <tbody id="prediction-table-body"></tbody>
-                </table>
-            </div>
-            <div class="modal-footer">
-                <button class="btn btn-secondary" onclick="closePredictionModal()">Close</button>
-            </div>
-        </div>
-    </div>
-
     <main class="container page-content">
         <div class="page-header">
             <div class="page-header-left">
@@ -100,7 +75,6 @@
                             <th>Status</th>
                             <th>Students</th>
                             <th>Fee</th>
-                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody id="courses-table-body"></tbody>
@@ -156,7 +130,7 @@
         // Skeleton rows
         const skeletonBody = document.getElementById('skeleton-body');
         for (let i = 0; i < 6; i++) {
-            skeletonBody.innerHTML += `<tr>${[180, 100, 80, 60, 80, 90].map(w =>
+            skeletonBody.innerHTML += `<tr>${[180, 100, 80, 60, 80].map(w =>
                 `<td><div class="skeleton" style="width:${w}px;height:16px;"></div></td>`).join('')}</tr>`;
         }
 
@@ -238,84 +212,7 @@
                 <td>${getCourseStatusBadge(c.status)}</td>
                 <td style="color:var(--gray-600);">${c.enrolledCount}</td>
                 <td style="font-size:13px;color:var(--gray-600);font-weight:500;">${formatCurrency(c.courseFee)}</td>
-                <td>
-                    <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); predictCourse(${c.id}, '${escapeForAttribute(c.title)}')">
-                        Predict
-                    </button>
-                </td>
             </tr>`).join('');
-        }
-
-        async function predictCourse(courseId, courseTitle) {
-            const modal = document.getElementById('prediction-modal');
-            const title = document.getElementById('prediction-title');
-            const summary = document.getElementById('prediction-summary');
-            const body = document.getElementById('prediction-table-body');
-
-            title.textContent = `Predictions: ${courseTitle}`;
-            summary.textContent = 'Generating predictions from attendance, exams, support, finance, appointments, and course activity.';
-            body.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--gray-500);">Loading predictions...</td></tr>`;
-            modal.classList.add('open');
-
-            try {
-                const res = await apiCall(`/performance/courses/${courseId}/predictions`);
-                const data = res.data;
-                summary.textContent = `${data.predictions.length} student${data.predictions.length !== 1 ? 's' : ''} evaluated for ${data.courseCode}.`;
-                if (!data.predictions.length) {
-                    body.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--gray-500);">No enrolled students found.</td></tr>`;
-                    return;
-                }
-                body.innerHTML = data.predictions.map(p => `
-                    <tr>
-                        <td>
-                            <div style="font-weight:600;color:var(--gray-900);">${escapeHtml(p.studentName)}</div>
-                            <div style="font-size:12px;color:var(--gray-500);">${escapeHtml(p.studentEmail)}</div>
-                        </td>
-                        <td>${getPerformanceBadge(p.performanceCategory)}</td>
-                        <td>${p.confidence != null ? Math.round(Number(p.confidence) * 100) + '%' : 'N/A'}</td>
-                        <td>${formatPercent(p.attendancePercentage)}</td>
-                        <td>${formatPercent(p.averageExamPercentage)}</td>
-                        <td style="font-size:12px;color:var(--gray-600);">
-                            ${p.supportTicketCount || 0} tickets · ${p.lastActivityDaysAgo ?? 0} days idle
-                        </td>
-                    </tr>
-                `).join('');
-            } catch (err) {
-                body.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--danger);">${escapeHtml(err.message)}</td></tr>`;
-                summary.textContent = err.message || 'Prediction failed. Check that Python, scikit-learn, pandas, joblib, and the model files are available.';
-            }
-        }
-
-        function closePredictionModal() {
-            document.getElementById('prediction-modal').classList.remove('open');
-        }
-
-        function getPerformanceBadge(category) {
-            const colors = {
-                Good: 'badge-active',
-                Average: 'badge-student',
-                Medium: 'badge-admin',
-                Low: 'badge-inactive'
-            };
-            return `<span class="badge ${colors[category] || 'badge-draft'}">${escapeHtml(category || 'Unknown')}</span>`;
-        }
-
-        function formatPercent(value) {
-            const num = Number(value || 0);
-            return `${num.toFixed(1)}%`;
-        }
-
-        function escapeHtml(value) {
-            return String(value ?? '')
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-        }
-
-        function escapeForAttribute(value) {
-            return escapeHtml(value).replace(/`/g, '&#96;');
         }
 
         function renderPagination(page) {
@@ -375,9 +272,6 @@
 
         document.getElementById('confirm-modal').addEventListener('click', function (e) {
             if (e.target === this) closeModal();
-        });
-        document.getElementById('prediction-modal').addEventListener('click', function (e) {
-            if (e.target === this) closePredictionModal();
         });
     </script>
 </body>
